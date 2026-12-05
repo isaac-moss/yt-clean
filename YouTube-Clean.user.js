@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Clean (iOS)
 // @description  Shorts in the normal player, native iOS video controls, and ad skipping. Styling lives in YouTube-Clean.user.css
-// @version      3.0
+// @version      3.1
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
 // @exclude      https://www.youtube.com/embed/*
@@ -27,11 +27,10 @@
   const CONFIG = {
     adBlock: true,
     shortsRedirect: true,
-    // Native iOS controls. Note: SponsorBlock draws its segment bar and in-player
-    // Skip button inside YouTube's own controls, so those can't appear while this is on.
-    // Skip notices and menus still show.
-    nativePlayer: true,
-    // Shows a short confirmation the first time YouTube loads in a tab.
+    // Native iOS controls. Off by default: wBlock's Tube Cleaner already does this,
+    // and running both fights over the player. Turn on only if you stop using Tube Cleaner.
+    nativePlayer: false,
+    // Shows a short confirmation once after each update of this script.
     statusToast: true,
   };
 
@@ -123,17 +122,18 @@
     handleNativePlayer(p, v);
   }, 250);
 
-  // ─── Status toast (once per tab) ───────────────────────────────────────
+  // ─── Status toast (once per update) ────────────────────────────────────
   // Styled by YouTube-Clean.user.css. A frosted pill at the bottom = both files are working.
   // Plain unstyled text = the script runs but the userstyle isn't loading.
+  const VERSION = '3.1';
   if (CONFIG.statusToast) {
     try {
-      if (!sessionStorage.getItem('ytc-toast-shown')) {
-        sessionStorage.setItem('ytc-toast-shown', '1');
+      if (localStorage.getItem('ytc-toast-version') !== VERSION) {
+        localStorage.setItem('ytc-toast-version', VERSION);
         const show = () => {
           const t = document.createElement('div');
           t.className = 'ytc-toast';
-          t.textContent = 'YouTube Clean is running';
+          t.textContent = `YouTube Clean ${VERSION} is running`;
           document.body.appendChild(t);
           setTimeout(() => t.remove(), 3000);
         };
