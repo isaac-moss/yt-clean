@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      4.0
+// @version      4.1
 // @description  Liquid Glass + iOS menu look for wBlock Tube Cleaner and SponsorBlock, Shorts in the normal player, extra ad removal
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -18,8 +18,11 @@
 
 (() => {
   'use strict';
-  if (window.__ytCleanLoaded) return;
-  window.__ytCleanLoaded = true;
+  // Older copies (2.x/3.x) set __ytCleanLoaded and would make this one quit, so use a new flag
+  // and remember whether an old copy got here first.
+  if (window.__ytClean4Loaded) return;
+  window.__ytClean4Loaded = true;
+  let olderCopySeen = !!window.__ytCleanLoaded;
 
   // ─── Settings ──────────────────────────────────────────────────────────
   const CONFIG = {
@@ -33,7 +36,7 @@
     // Shows a short confirmation once after each update of this script.
     statusToast: true,
   };
-  const VERSION = '4.0';
+  const VERSION = '4.1';
 
   // ─── Strip ad data from YouTube's player responses ─────────────────────
   if (CONFIG.adBlock) {
@@ -220,20 +223,33 @@
   addEventListener('DOMContentLoaded', injectStyles, { once: true });
   setInterval(injectStyles, 1000);
 
-  // ─── Status toast (once per update) ────────────────────────────────────
-  if (CONFIG.statusToast) {
+  // ─── Status toast ──────────────────────────────────────────────────────
+  // Once per update: "YouTube Clean x.y is running". Every load, if an older copy of this
+  // script is also running (it fights over the player): a warning to remove it.
+  function toast(text) {
+    const show = () => {
+      const t = document.createElement('div');
+      t.className = 'ytc-toast';
+      t.textContent = text;
+      document.body.appendChild(t);
+      setTimeout(() => t.remove(), 4000);
+    };
+    document.body ? show() : addEventListener('DOMContentLoaded', show, { once: true });
+  }
+  setTimeout(() => {
+    // Old copies set this flag, or force native controls while this version leaves them off.
+    if (window.__ytCleanLoaded) olderCopySeen = true;
+    if (!CONFIG.nativePlayer && document.documentElement.classList.contains('ytc-native-on')) olderCopySeen = true;
+    if (olderCopySeen) {
+      toast('Remove the older YouTube Clean copy');
+      return;
+    }
+    if (!CONFIG.statusToast) return;
     try {
       if (localStorage.getItem('ytc-toast-version') !== VERSION) {
-        const show = () => {
-          localStorage.setItem('ytc-toast-version', VERSION);
-          const t = document.createElement('div');
-          t.className = 'ytc-toast';
-          t.textContent = `YouTube Clean ${VERSION} is running`;
-          document.body.appendChild(t);
-          setTimeout(() => t.remove(), 3000);
-        };
-        document.body ? show() : addEventListener('DOMContentLoaded', show, { once: true });
+        localStorage.setItem('ytc-toast-version', VERSION);
+        toast(`YouTube Clean ${VERSION} is running`);
       }
     } catch (_) { /* ignore */ }
-  }
+  }, 2500);
 })();
