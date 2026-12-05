@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      4.22
+// @version      4.23
 // @description  Liquid Glass + iOS menu look for wBlock Tube Cleaner and SponsorBlock, Shorts in the normal player, extra ad removal
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -38,7 +38,7 @@
     // Shows a short confirmation once after each update of this script.
     statusToast: true,
   };
-  const VERSION = '4.22';
+  const VERSION = '4.23';
 
   // ─── Strip ad data from YouTube's player responses ─────────────────────
   if (CONFIG.adBlock) {
@@ -347,12 +347,23 @@
   // repainting of the blur's shape each frame), with its shadow intact, while the panel's
   // contents are revealed through a clip. When it lands, the layer is swapped for the panel's
   // own identical glass in the same frame.
+  // Tube Cleaner and the panel polish settle the panel's size a frame after it appears, so
+  // the panel stays invisible for that frame and is measured only once it has its real size.
   function morphIn(menu, anchorRect) {
     if (!menu.animate) return;
     if (reducedMotion() || !anchorRect) {
       menu.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
       return;
     }
+    menu.style.setProperty('opacity', '0', 'important');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      menu.style.removeProperty('opacity');
+      if (menu.style.display !== 'block' || !menu.isConnected) return;
+      morphInNow(menu, anchorRect);
+    }));
+  }
+
+  function morphInNow(menu, anchorRect) {
     const btn = document.querySelector('.wblock-tc-toolbar .wblock-tc-sponsor-button');
     const br = btn && btn.getBoundingClientRect();
     const a = br && br.width ? br : anchorRect;
@@ -368,34 +379,25 @@
     menu.classList.add('ytc-morphing');
 
     const gFrames = [];
-    const cFrames = [];
     for (const [ms, px, pb, pt] of OPEN_TRACE) {
       const l = a.left + (m.left - a.left) * px;
       const r = a.right + (m.right - a.right) * px;
       const top = ms === 0 ? a.top : m.top + pt * m.height;
       const bot = a.bottom + (m.bottom - a.bottom) * pb;
-      const w = Math.max(1, r - l);
-      const h = Math.max(1, bot - top);
-      const sx = w / m.width;
-      const sy = h / m.height;
+      const sx = Math.max(1, r - l) / m.width;
+      const sy = Math.max(1, bot - top) / m.height;
       const rad = r0 + (R - r0) * Math.min(1, Math.max(0, (px + pb) / 2));
-      const offset = ms / total;
       gFrames.push({
-        offset,
+        offset: ms / total,
         transform: `translate(${(l - m.left).toFixed(2)}px, ${(top - m.top).toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
         borderRadius: `${(rad / sx).toFixed(2)}px / ${(rad / sy).toFixed(2)}px`,
       });
-      const f = (v) => `${Math.max(0, v).toFixed(2)}px`;
-      cFrames.push({
-        offset,
-        clipPath: `inset(${f(top - m.top)} ${f(m.right - r)} ${f(m.bottom - bot)} ${f(l - m.left)} round ${rad.toFixed(2)}px)`,
-      });
     }
-    const opts = { duration: total, easing: 'linear' };
-    const run = glass.animate(gFrames, opts);
-    menu.animate(cFrames, opts);
+    const run = glass.animate(gFrames, { duration: total, easing: 'linear', fill: 'forwards' });
+    // Native contents appear as the platter reaches them: here they fade in once the glass
+    // has covered most of the panel (~100 ms in), never showing outside it.
     for (const c of menu.children) {
-      c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 40, easing: 'linear', fill: 'backwards' });
+      c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, delay: 95, easing: 'linear', fill: 'backwards' });
     }
     let ended = false;
     const end = () => {
