@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      4.26
+// @version      4.27
 // @description  Liquid Glass + iOS menu look for wBlock Tube Cleaner and SponsorBlock, Shorts in the normal player, extra ad removal
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -38,7 +38,7 @@
     // Shows a short confirmation once after each update of this script.
     statusToast: true,
   };
-  const VERSION = '4.26';
+  const VERSION = '4.27';
 
   // ─── Strip ad data from YouTube's player responses ─────────────────────
   if (CONFIG.adBlock) {
@@ -324,23 +324,21 @@
     };
   }
 
-  // Opening motion traced frame by frame from screen recordings of Safari's own "Video Quality"
-  // menu growing out of its button on iOS 26 (60 fps, recording of 16:43). Each row:
-  //   [ms, sides, bottom, top]
-  // sides/bottom: how far those edges have travelled from the tapped button's box to the menu's
-  // (1 = in place, above 1 = the platter's overshoot); top: offset of the top edge from its
-  // resting place, as a fraction of the menu's height (it drops out of the button, then rises
-  // back, a hair past, and settles).
+  // Opening motion of Safari's own "Video Quality" menu, traced per 60 fps frame from a live
+  // capture (iOS 27, 2026-12-05). It does not grow out of the button: it appears as a small,
+  // nearly clear disk about 40 % of the way down where the menu will be, and spreads into the
+  // menu, overshooting a little at the sides and more at the bottom. Rows, relative to the
+  // menu's resting box: [ms, half-width (1 = resting), top, bottom] — top/bottom are positions
+  // as fractions of the resting height from the resting top (0 and 1 at rest).
   const OPEN_TRACE = [
-    [0, 0, 0, 0], [17, 0, 0.043, 0.003], [33, 0.098, 0.226, 0.052], [50, 0.204, 0.34, 0.107],
-    [67, 0.373, 0.568, 0.144], [83, 0.518, 0.708, 0.158], [100, 0.636, 0.837, 0.155],
-    [117, 0.731, 0.905, 0.144], [133, 0.819, 0.968, 0.124], [150, 0.902, 1.01, 0.098],
-    [167, 0.967, 1.035, 0.071], [192, 1.007, 1.055, 0.04], [208, 1.021, 1.06, 0.026],
-    [225, 1.027, 1.056, 0.013], [242, 1.029, 1.045, 0.005], [258, 1.029, 1.036, -0.001],
-    [275, 1.026, 1.029, -0.005], [292, 1.021, 1.023, -0.005], [308, 1.018, 1.018, -0.006],
-    [325, 1.013, 1.014, -0.006], [342, 1.01, 1.01, -0.005], [358, 1.007, 1.007, -0.005],
-    [375, 1.007, 1.004, -0.003], [392, 1.004, 1.002, -0.003], [408, 1.002, 1.001, -0.002],
-    [425, 1.002, 1, -0.001], [442, 1, 1, 0],
+    [0, 0.31, 0.211, 0.57], [17, 0.579, 0.221, 0.726], [33, 0.697, 0.18, 0.851],
+    [50, 0.788, 0.177, 0.942], [67, 0.856, 0.153, 1.003], [83, 0.911, 0.136, 1.044],
+    [100, 0.956, 0.106, 1.071], [117, 0.99, 0.079, 1.078], [133, 1.009, 0.052, 1.075],
+    [150, 1.022, 0.032, 1.072], [167, 1.028, 0.018, 1.065], [183, 1.03, 0.009, 1.05],
+    [200, 1.028, 0.003, 1.037], [217, 1.025, -0.001, 1.03], [233, 1.022, -0.005, 1.02],
+    [250, 1.019, -0.006, 1.015], [267, 1.013, -0.007, 1.01], [283, 1.01, -0.007, 1.006],
+    [300, 1.007, -0.006, 1.003], [317, 1.005, -0.005, 1.001], [333, 1.002, -0.003, 1],
+    [350, 1.002, -0.002, 1], [367, 1, -0.001, 1], [400, 1, 0, 1],
   ];
 
   // The panel polish re-runs in a microtask after the panel appears, so the panel is measured
@@ -357,14 +355,15 @@
     requestAnimationFrame(() => {
       menu.style.removeProperty('opacity');
       if (menu.style.display !== 'block' || !menu.isConnected) return;
-      morphInNow(menu, anchorRect);
+      morphInNow(menu);
     });
   }
 
-  // The panel itself is moved and scaled (GPU work; its real glass, blur and shadow go with it,
-  // unlike a separate layer, which Safari blurred wrongly while scaled), and its two parts —
-  // the title row and the list — get the inverse transform, so they stay put at full size and
-  // are revealed by the growing glass the way Safari's menu reveals its items.
+  // The panel stays at full size and a clip-path cuts it to the growing shape, so its rows are
+  // only ever seen inside the glass, as in Safari's menu (scaling the panel with counter-scaled
+  // rows let the rows show at full size outside the glass from the first frame). Where Safari's
+  // menu overshoots its resting size, the panel is scaled up by that few percent as well, since
+  // a clip can't reach outside the panel's own box.
   const smooth = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
   // How elliptical Safari's menu is while it opens (1 = an ellipse filling its box, 0 = the
   // resting rounded rectangle), measured per frame from a 60 fps capture of the native
@@ -385,62 +384,48 @@
     }
     return 0;
   }
-  function morphInNow(menu, anchorRect) {
-    const btn = document.querySelector('.wblock-tc-toolbar .wblock-tc-sponsor-button');
-    const br = btn && btn.getBoundingClientRect();
-    const a = br && br.width ? br : anchorRect;
+  function morphInNow(menu) {
     const m = menu.getBoundingClientRect();
     const R = parseFloat(getComputedStyle(menu).borderTopLeftRadius) || 31;
-    const r0 = Math.min(a.height / 2, R);
     const total = OPEN_TRACE[OPEN_TRACE.length - 1][0];
-    const kids = [...menu.children].map((el) => {
-      const r = el.getBoundingClientRect();
-      return { el, cx: r.left - m.left, cy: r.top - m.top, frames: [] };
-    });
-    const pFrames = [];
-    for (const [ms, px, pb, pt] of OPEN_TRACE) {
-      const l = a.left + (m.left - a.left) * px;
-      const r = a.right + (m.right - a.right) * px;
-      const top = ms === 0 ? a.top : m.top + pt * m.height;
-      const bot = a.bottom + (m.bottom - a.bottom) * pb;
-      const sx = Math.max(1, r - l) / m.width;
-      const sy = Math.max(1, bot - top) / m.height;
-      const tx = l - m.left;
-      const ty = top - m.top;
+    const cx = (m.left + m.right) / 2;
+    const frames = [];
+    for (const [ms, hw, ft, fb] of OPEN_TRACE) {
+      const l = cx - hw * m.width / 2;
+      const r = cx + hw * m.width / 2;
+      const t = m.top + ft * m.height;
+      const b = m.top + fb * m.height;
+      const w = r - l;
+      const h = Math.max(1, b - t);
+      // box the panel occupies this frame: its own, or scaled up to hold an overshoot
+      const sx = Math.max(1, w / m.width);
+      const sy = Math.max(1, h / m.height);
+      const bx = sx > 1 ? l : m.left;
+      const by = sy > 1 ? t : m.top;
       // Shape: a true ellipse (corner radii half the width and half the height), held for
       // ~100 ms, then rounding off into the resting corner by ~320 ms (OPEN_ELLIPSE).
-      // Material: starts nearly clear and lightly blurred and thickens into the full glass
-      // over ~200 ms. Both read off the native recording.
+      // Material: frosted from the first frame (Safari's first frame already blurs the video
+      // behind it heavily), thickening to the full glass over ~150 ms.
       const q = openEllipse(ms);
-      const g = smooth(ms / 200);
-      const w = Math.max(1, r - l);
-      const h = Math.max(1, bot - top);
-      const radX = R + (w / 2 - R) * q;
-      const radY = R + (h / 2 - R) * q;
-      const offset = ms / total;
-      pFrames.push({
-        offset,
-        transform: `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
-        '--ytc-rx': `${(radX / sx).toFixed(2)}px`,
-        '--ytc-ry': `${(radY / sy).toFixed(2)}px`,
-        '--ytc-blur': `${(1 + 13.5 * g).toFixed(2)}px`,
-        '--ytc-fk': `${(0.2 + 0.8 * g).toFixed(3)}`,
+      const rx = (R + (w / 2 - R) * q) / sx;
+      const ry = (R + (h / 2 - R) * q) / sy;
+      const f = (v) => `${v.toFixed(2)}px`;
+      frames.push({
+        offset: ms / total,
+        transform: `translate(${f(bx - m.left)}, ${f(by - m.top)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+        clipPath: `inset(${f((t - by) / sy)} ${f((bx + m.width * sx - r) / sx)} ${f((by + m.height * sy - b) / sy)} ${f((l - bx) / sx)} round ${f(rx)} / ${f(ry)})`,
+        '--ytc-blur': `${(9 + 5.5 * smooth(ms / 120)).toFixed(2)}px`,
+        '--ytc-fk': `${(0.55 + 0.45 * smooth(ms / 160)).toFixed(3)}`,
       });
-      for (const k of kids) {
-        const dx = (k.cx * (1 - sx) - tx) / sx;
-        const dy = (k.cy * (1 - sy) - ty) / sy;
-        k.frames.push({ offset, transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${(1 / sx).toFixed(4)}, ${(1 / sy).toFixed(4)})` });
-      }
     }
-    const opts = { duration: total, easing: 'linear' };
     menu.style.setProperty('transform-origin', '0 0', 'important');
-    menu.animate(pFrames, opts);
-    for (const k of kids) {
-      k.el.style.transformOrigin = '0 0';
-      k.el.animate(k.frames, opts);
-      // Items come in soft and sharpen, as Safari's do.
-      k.el.animate([{ opacity: 0, filter: 'blur(5px)' }, { opacity: 1, filter: 'blur(0px)' }],
-        { duration: 160, delay: 10, easing: 'cubic-bezier(0.3, 0, 0.3, 1)', fill: 'backwards' });
+    menu.animate(frames, { duration: total, easing: 'linear' });
+    // Items come in soft and sharpen, as Safari's do.
+    // Items: hidden while the platter is a small disk, then come in smeared and sharpen
+    // (Safari's appear ~50 ms in and are crisp by ~120 ms).
+    for (const el of menu.children) {
+      el.animate([{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)' }],
+        { duration: 120, delay: 45, easing: 'cubic-bezier(0.3, 0, 0.3, 1)', fill: 'backwards' });
     }
   }
 

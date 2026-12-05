@@ -78,13 +78,16 @@ console.log(`morph starts in the frame at ${f0.t} ms after the tap (native: the 
 
 if (mode === 'open') {
   const [aL, aT, aR, aB] = res.btn, [mL, mT, mR, mB] = res.final, mH = mB - mT;
-  const lerp = (t) => { // expected box at ms t from OPEN_TRACE
+  const lerp = (t) => { // expected visible box at ms t from OPEN_TRACE ([ms, half-width, top, bottom])
     let i = OPEN_TRACE.findIndex((r) => r[0] >= t); if (i < 0) i = OPEN_TRACE.length - 1;
     const b = OPEN_TRACE[Math.max(0, i - 1)], a = OPEN_TRACE[i];
     const k = a[0] === b[0] ? 1 : (t - b[0]) / (a[0] - b[0]);
-    const [ , px, pb, pt] = b.map((v, j) => v + (a[j] - v) * k);
-    return [aL + (mL - aL) * px, t === 0 ? aT : mT + pt * mH, aR + (mR - aR) * px, aB + (mB - aB) * pb];
+    const [ , hw, ft, fb] = b.map((v, j) => v + (a[j] - v) * k);
+    const cx = (mL + mR) / 2, w = mR - mL;
+    return [cx - hw * w / 2, mT + ft * mH, cx + hw * w / 2, mT + fb * mH];
   };
+  // The panel is clipped, not scaled, so its box no longer shows the shape: only the overshoot
+  // scale and the clip-path are sampled below (compare shapes with a recording instead).
   console.log('   t(ms)  measured L/T/R/B                 expected L/T/R/B                 maxErr  op   kidOp  blur   fk');
   let worst = 0;
   for (const f of res.frames.filter((f) => f.t > f0.t)) {
