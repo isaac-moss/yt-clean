@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      4.13
+// @version      4.14
 // @description  Liquid Glass + iOS menu look for wBlock Tube Cleaner and SponsorBlock, Shorts in the normal player, extra ad removal
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -38,7 +38,7 @@
     // Shows a short confirmation once after each update of this script.
     statusToast: true,
   };
-  const VERSION = '4.13';
+  const VERSION = '4.14';
 
   // ─── Strip ad data from YouTube's player responses ─────────────────────
   if (CONFIG.adBlock) {
@@ -557,12 +557,10 @@
   }
 
   // Panel values open Safari's own menu with its right edge on the panel's right edge and its
-  // top on the tapped row. iOS opens a select's menu from the tap point with the menu's leading
-  // edge 20 pt left of that point (the offset WebKit itself allows for when it docks select
-  // menus) and pushes it back on screen if it would run off. So the point goes where the menu's
-  // left edge plus 20 pt should be: the panel's right edge, less the menu's width, plus 20.
+  // top on the tapped row. Measured from screen recordings: iOS centres a select's menu
+  // horizontally on the point it opens from (pushing it back on screen if needed) and puts its
+  // top about 2 pt below it. So the point goes half a menu-width in from the panel's right edge.
   // A menu is at least 250 pt wide (WebKit's own figure), wider only for long choices.
-  const MENU_DOCK_INSET = 20;
   const MENU_MIN_WIDTH = 250;
   let measureCtx = null;
   function nativeMenuWidth(sel) {
@@ -582,7 +580,7 @@
     const pr = (panel || face).getBoundingClientRect();
     const rr = (row || face).getBoundingClientRect();
     const w = Math.min(nativeMenuWidth(sel), innerWidth - 16);
-    openSelectAt(sel, Math.max(MENU_DOCK_INSET, pr.right - w + MENU_DOCK_INSET), rr.top + 1);
+    openSelectAt(sel, Math.max(w / 2 + 8, pr.right - w / 2), rr.top + 1);
   }
 
   // (Earlier builds drew their own submenus here; Safari's native menu is used instead.)
@@ -782,6 +780,120 @@
   function setupNativeMenus() {
     // Left from older versions: an invisible select laid over the button. Remove it.
     document.querySelectorAll('.wblock-tc-toolbar .ytc-native-select').forEach((el) => el.remove());
+    try { setupQualityTrack(); } catch (_) { /* never break the main loop */ }
+  }
+
+  // ─── "Video Quality" submenu in Safari's own ⋯ player menu ─────────────
+  // Safari builds a native submenu in its ⋯ menu from the video's chapters track: the track's
+  // label is the submenu title and each cue is an item (MediaControlsHost.cpp). So a chapters
+  // track labelled "Video Quality" with one cue per quality gives a real iOS submenu, with the
+  // native expand-in-place transition. Picking a chapter makes Safari seek to that cue's start,
+  // so the cues sit within half a second of where the video is, 0.05 s apart; the seek target
+  // tells which one was picked, and the video is put back where it was.
+  // Safari only lists the first chapters track by name, so on videos that have real chapters
+  // (Tube Cleaner's "Chapters" track) those win and this one stays out of the way.
+  const QT_STEP = 0.05;
+  let qTrackEl = null;
+  let qTexts = [];
+  let qKey = '';
+  let qBase = -1;
+  const qRecentBases = []; // [base, wall-clock ms]
+  let qLastTime = 0;
+  let qLastAt = 0;
+  let qVideo = null;
+  let qTriedAt = 0;
+
+  function qualityVideo() {
+    return document.querySelector('.wblock-tc-native video, #movie_player video, video.html5-main-video');
+  }
+
+  function refreshQualityTexts(force) {
+    const btn = document.querySelector('.wblock-tc-quality-button');
+    if (!btn) return false;
+    const key = `${location.href}|${btn.textContent}`;
+    if (!force && key === qKey && qTexts.length) return false;
+    // Reading the list means opening Tube Cleaner's menu out of sight; don't retry too often.
+    if (!force && Date.now() - qTriedAt < 4000) return false;
+    qTriedAt = Date.now();
+    let entries = [];
+    passThrough = true;
+    try { entries = qualityEntries(); } catch (_) { entries = []; } finally { passThrough = false; }
+    if (!entries.length) return false;
+    qKey = key;
+    qTexts = entries.map((e) => ({ text: e.text.trim(), checked: e.checked }));
+    qBase = -1; // rebuild cues
+    return true;
+  }
+
+  function onQualitySeek() {
+    const v = qVideo;
+    if (!v || !qTexts.length) return;
+    const t = v.currentTime;
+    const now = Date.now();
+    for (const [base, at] of qRecentBases) {
+      if (now - at > 120000) continue;
+      const k = (t - base) / QT_STEP;
+      const i = Math.round(k) - 1;
+      if (i < 0 || i >= qTexts.length || Math.abs(k - Math.round(k)) > 0.04) continue;
+      const wanted = qTexts[i].text;
+      // Put the video back where it was (it only moved because Safari treats this as a chapter).
+      const back = qLastTime + (v.paused ? 0 : (now - qLastAt) / 1000);
+      if (Math.abs(back - t) > 0.6) { try { v.currentTime = back; } catch (_) { /* ignore */ } }
+      setTimeout(() => {
+        let entries = [];
+        passThrough = true;
+        try { entries = qualityEntries(); } finally { passThrough = false; }
+        const hit = entries.find((e) => e.text.trim() === wanted);
+        if (hit) { passThrough = true; try { hit.run(); } finally { passThrough = false; } }
+        setTimeout(() => refreshQualityTexts(true), 400);
+      }, 0);
+      return;
+    }
+  }
+
+  function setupQualityTrack() {
+    if (!CONFIG.nativeMenus || !document.querySelector('.wblock-tc-quality-button')) return;
+    const v = qualityVideo();
+    if (!v) return;
+    if (v !== qVideo) {
+      if (qVideo) qVideo.removeEventListener('seeking', onQualitySeek, true);
+      qVideo = v;
+      v.addEventListener('seeking', onQualitySeek, true);
+      qBase = -1;
+    }
+    if (!v.seeking) { qLastTime = v.currentTime; qLastAt = Date.now(); }
+    if (!qTrackEl || !qTrackEl.isConnected || qTrackEl.parentNode !== v) {
+      if (qTrackEl && qTrackEl.isConnected) qTrackEl.remove();
+      const el = document.createElement('track');
+      el.kind = 'chapters';
+      el.label = 'Video Quality';
+      el.srclang = 'en';
+      // Marked like Tube Cleaner's own chapters track, which it lets onto the video.
+      el.setAttribute('data-wblock-native-chapters', '1');
+      el.setAttribute('data-ytc-quality', '1');
+      try { el.src = URL.createObjectURL(new Blob(['WEBVTT\n\n'], { type: 'text/vtt' })); } catch (_) { /* cues are added by script anyway */ }
+      try { v.appendChild(el); } catch (_) { return; }
+      qTrackEl = el;
+      qBase = -1;
+    }
+    const track = qTrackEl.track;
+    if (!track) return;
+    if (track.mode !== 'hidden') track.mode = 'hidden';
+    refreshQualityTexts(false);
+    if (!qTexts.length || v.seeking || !(v.duration > 1)) return;
+    const base = Math.floor(v.currentTime);
+    if (base === qBase && track.cues && track.cues.length === qTexts.length) return;
+    if (base + QT_STEP * (qTexts.length + 1) > v.duration) return;
+    qBase = base;
+    qRecentBases.unshift([base, Date.now()]);
+    qRecentBases.length = Math.min(qRecentBases.length, 200);
+    try {
+      for (const c of [...(track.cues || [])]) track.removeCue(c);
+      qTexts.forEach((q, i) => {
+        const start = base + QT_STEP * (i + 1);
+        track.addCue(new VTTCue(start, start + QT_STEP / 2, q.checked ? `${q.text}  ✓` : q.text));
+      });
+    } catch (_) { /* ignore */ }
   }
 
   // iOS Safari only shows :active (the pressed highlight) on pages that listen for touches.
