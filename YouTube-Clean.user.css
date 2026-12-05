@@ -1,0 +1,370 @@
+/* ==UserStyle==
+@name         YouTube Clean Styles (iOS)
+@namespace    ytclean
+@version      3.0.0
+@description  Ad cleanup, native-player layering, and a Liquid Glass skin for the SponsorBlock extension. Pairs with YouTube-Clean.user.js.
+@preprocessor default
+@updateURL    https://raw.githubusercontent.com/isaac-moss/yt-clean/main/YouTube-Clean.user.css
+==/UserStyle== */
+
+/*
+  SponsorBlock class names used below (if an update renames one, Find & Replace it):
+    Notices ........ .sponsorSkipNoticeParent  .sponsorSkipNoticeTableContainer  table.sponsorSkipNotice
+                     .sponsorSkipNoticeFadeIn  .sponsorSkipNoticeFadeOut  .sponsorSkipObject
+                     .sponsorSkipMessage  .sponsorSkipLogo  .sponsorBlockSpacer  .sponsorSkipNoticeUnskipSection
+                     .sponsorTimesInfoMessage  .sponsorSkipInfo  #sponsorTimesThanksForVoting(Info)Text
+    Buttons ........ .sponsorSkipNoticeButton  .sponsorSkipNoticeCloseButton  .voteButton  .sponsorSkipNoticeTimeLeft
+                     .submitButton  .sponsorSkipButton  .sponsorSkipDontShowButton
+    Editor ......... .sponsorTimeEditInput  .sponsorTimeEditSelector  .sponsorTimeEditButton  .sponsorNowButton
+    Menus .......... .sbSelector  .sbSelectorBackground  .sbSelectorOption
+    Player/page .... .skipButtonControlBarContainer.mobile  #sbSkipIconControlBarImage
+                     .sponsorBlockCategoryPill  .sponsorBlockTooltip  #previewbar .previewbar
+
+  To hide Shorts shelves, remove the "/*" and "*/" around the block marked HIDE SHORTS.
+*/
+
+@-moz-document domain("youtube.com") {
+
+  ytm-promoted-sparkles-web-renderer, ytm-promoted-video-renderer, ytm-companion-ad-renderer,
+  ytm-companion-slot, ad-slot-renderer, ytm-ad-slot-renderer, ytm-promoted-sparkles-text-search-renderer,
+  ytm-rich-item-renderer:has(ad-slot-renderer), ytm-paid-content-overlay-renderer, ytm-mealbar-promo-renderer,
+  .ytp-ad-overlay-container, .ytp-ad-image-overlay, .ytp-featured-product,
+  ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer,
+  ytd-promoted-video-renderer, ytd-display-ad-renderer, ytd-companion-slot-renderer,
+  ytd-action-companion-ad-renderer, ytd-player-legacy-desktop-watch-ads-renderer,
+  ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytd-banner-promo-renderer, ytd-statement-banner-renderer,
+  ytd-merch-shelf-renderer, ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
+  #player-ads, #masthead-ad { display: none !important; }
+  
+
+  .ytc-native-on .html5-video-player .html5-video-container { z-index: 40 !important; }
+  .ytc-native-on .html5-video-player .caption-window,
+  .ytc-native-on .html5-video-player .ytp-caption-window-container { z-index: 45 !important; pointer-events: none !important; }
+  .ytc-native-on #player-control-container, .ytc-native-on ytm-custom-control, .ytc-native-on #player-control-overlay,
+  .ytc-native-on .player-controls-background, .ytc-native-on .ytp-unmute,
+  .ytc-native-on .ytp-chrome-bottom, .ytc-native-on .ytp-chrome-top, .ytc-native-on .ytp-gradient-bottom,
+  .ytc-native-on .ytp-gradient-top, .ytc-native-on .ytp-large-play-button, .ytc-native-on .ytp-pause-overlay,
+  .ytc-native-on .ytp-ce-element, .ytc-native-on .ytp-cards-teaser { display: none !important; }
+  /* Anything else YouTube layers over the video stops catching taps (SponsorBlock's notices excepted). */
+  .ytc-native-on #player-container-id > :not(:has(video)):not(:is(.sponsorSkipNoticeParent)) { pointer-events: none !important; }
+  
+
+  /* ── Design tokens ──
+     Menu values follow Pablo Cingolani's iOS menu rebuild (cingopablo.com/experiments/ios-menu).
+     Springs are sampled from a damped spring (bounce 0.15 and 0) as CSS linear() curves. */
+  :root {
+    --sbg-font: -apple-system, system-ui, "SF Pro Text", "Helvetica Neue", sans-serif;
+    --sbg-spring: linear(0, 0.1098, 0.3223, 0.5351, 0.7074, 0.831, 0.9119, 0.9606, 0.9873, 1.0002, 1.0053, 1.0063, 1.0055, 1.0041, 1.0028, 1.0017, 1.001, 1.0005, 1.0002, 1);
+    --sbg-smooth: linear(0, 0.2361, 0.5509, 0.7638, 0.8832, 0.9445, 0.9743, 0.9884, 0.9948, 0.9977, 0.999, 1);
+    --sbg-spring-time: 0.5s;
+    --sbg-blur: blur(40px) saturate(180%);
+
+    /* Glass over video (always dark, like the system player's own controls) */
+    --sbg-radius: 24px;
+    --sbg-fill: oklch(0.22 0 0 / 0.5);
+    --sbg-rim: oklch(1 0 0 / 0.12);
+    --sbg-specular: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 -1px 0 oklch(1 0 0 / 0.05);
+    --sbg-shadow: 0 10px 32px oklch(0 0 0 / 0.45);
+    --sbg-text: oklch(0.98 0 0);
+    --sbg-text-2: oklch(0.98 0 0 / 0.62);
+    --sbg-control: oklch(1 0 0 / 0.14);
+    --sbg-control-press: oklch(1 0 0 / 0.26);
+    --sbg-sep: oklch(1 0 0 / 0.1);
+    --sbg-tint: #0a84ff;
+    --sbg-accent: #ff453a;
+
+    /* Menus and popovers (follow light/dark) */
+    --sbg-menu-radius: 20px;
+    --sbg-menu-fill: oklch(0.98 0 0 / 0.55);
+    --sbg-menu-rim: oklch(1 0 0 / 0.4);
+    --sbg-menu-shadow: 0 10px 32px oklch(0 0 0 / 0.16);
+    --sbg-menu-text: oklch(0.15 0 0);
+    --sbg-menu-text-2: oklch(0.45 0 0);
+    --sbg-menu-press: oklch(0 0 0 / 0.06);
+    --sbg-menu-sep: oklch(0 0 0 / 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --sbg-menu-fill: oklch(0.25 0 0 / 0.55);
+      --sbg-menu-rim: oklch(1 0 0 / 0.1);
+      --sbg-menu-shadow: 0 10px 32px oklch(0 0 0 / 0.5);
+      --sbg-menu-text: oklch(0.98 0 0);
+      --sbg-menu-text-2: oklch(0.7 0 0);
+      --sbg-menu-press: oklch(1 0 0 / 0.08);
+      --sbg-menu-sep: oklch(1 0 0 / 0.08);
+    }
+  }
+  html[dark] {
+    --sbg-menu-fill: oklch(0.25 0 0 / 0.55);
+    --sbg-menu-rim: oklch(1 0 0 / 0.1);
+    --sbg-menu-shadow: 0 10px 32px oklch(0 0 0 / 0.5);
+    --sbg-menu-text: oklch(0.98 0 0);
+    --sbg-menu-text-2: oklch(0.7 0 0);
+    --sbg-menu-press: oklch(1 0 0 / 0.08);
+    --sbg-menu-sep: oklch(1 0 0 / 0.08);
+  }
+
+  /* ── Motion ── */
+  @keyframes sbg-materialize {          /* notices: rise, grow and sharpen into place */
+    from { opacity: 0; transform: translateY(12px) scale(0.9); }
+  }
+  @keyframes sbg-menu-open {            /* menus: grow out of where they were opened */
+    from { opacity: 0; transform: scale(0.6); }
+  }
+  @keyframes sbg-item-in {              /* menu rows: settle in just after the card */
+    from { opacity: 0; transform: translateY(-6px); }
+  }
+  @keyframes sbg-pop {                  /* popovers and the player Skip button */
+    from { opacity: 0; transform: scale(0.85); }
+  }
+
+  /* ── Skip / upcoming / submission notices ── */
+  html :is(.sponsorSkipNoticeParent) {
+    padding: 0 !important;
+    border-spacing: 0 !important;
+  }
+  html :is(.sponsorSkipObject), html :is(.sponsorSkipNoticeParent) {
+    font-family: var(--sbg-font) !important;
+    -webkit-font-smoothing: antialiased;
+  }
+  html :is(.sponsorSkipNoticeTableContainer) {
+    background: var(--sbg-fill) !important;
+    -webkit-backdrop-filter: var(--sbg-blur);
+    backdrop-filter: var(--sbg-blur);
+    border-radius: var(--sbg-radius) !important;
+    box-shadow: inset 0 0 0 1px var(--sbg-rim), var(--sbg-specular), var(--sbg-shadow) !important;
+    color: var(--sbg-text) !important;
+    transform-origin: bottom right;
+    transition: opacity 0.3s ease, transform var(--sbg-spring-time) var(--sbg-spring);
+  }
+  html :is(.sponsorSkipNoticeFadeIn) {
+    animation: sbg-materialize var(--sbg-spring-time) var(--sbg-spring) backwards !important;
+  }
+  html :is(.sponsorSkipNoticeFadeOut) {
+    /* Keeps SponsorBlock's slow fade (so there's time to tap Unskip), with a gentle shrink */
+    transition: opacity 3s cubic-bezier(0.55, 0.055, 0.675, 0.19), transform 3s cubic-bezier(0.55, 0.055, 0.675, 0.19) !important;
+    transform: scale(0.96);
+  }
+  html :is(table.sponsorSkipNotice) {
+    border-spacing: 10px 9px !important;
+    padding: 0 4px !important;
+  }
+  html :is(.sponsorSkipMessage) {
+    font: 600 15px/1.25 var(--sbg-font) !important;
+    letter-spacing: -0.2px;
+    color: var(--sbg-text) !important;
+  }
+  html :is(.sponsorSkipLogo) {
+    height: 20px !important;
+    filter: drop-shadow(0 1px 2px oklch(0 0 0 / 0.3));
+  }
+  html :is(.sponsorTimesInfoMessage, .sponsorSkipInfo, #sponsorTimesThanksForVotingText, #sponsorTimesThanksForVotingInfoText) {
+    font: 400 13px/1.35 var(--sbg-font) !important;
+    color: var(--sbg-text-2) !important;
+  }
+  html :is(.sponsorBlockSpacer) {
+    background: var(--sbg-sep) !important;
+    border: 0 !important;
+  }
+  html :is(.sponsorSkipNoticeUnskipSection) {
+    border-left: 0 !important;
+  }
+
+  /* Glass pill buttons (Unskip, Report, Hide, etc.) */
+  html :is(.sponsorSkipNoticeButton):not(:is(.sponsorSkipNoticeCloseButton)) {
+    -webkit-appearance: none; appearance: none;
+    display: inline-flex !important; align-items: center; justify-content: center;
+    min-height: 32px; padding: 0 14px !important; margin: 0 6px 0 0 !important;
+    border: 0 !important; border-radius: 999px !important;
+    background: var(--sbg-control) !important;
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.14);
+    color: var(--sbg-text) !important;
+    font: 500 15px/1 var(--sbg-font) !important;
+    letter-spacing: -0.2px;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--sbg-spring-time) var(--sbg-spring), background-color 0.2s ease;
+  }
+  html :is(.sponsorSkipNoticeCloseButton) {
+    box-sizing: content-box !important;
+    width: 10px !important; height: 10px !important;
+    padding: 9px !important; margin-left: 6px !important;
+    border-radius: 50% !important;
+    background: var(--sbg-control) !important;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--sbg-spring-time) var(--sbg-spring), background-color 0.2s ease;
+  }
+  html :is(table.sponsorSkipNotice) :is(.voteButton) {
+    box-sizing: content-box !important;
+    width: 18px !important; height: 18px !important;
+    padding: 7px !important; margin-right: 6px !important;
+    border-radius: 50% !important;
+    background: var(--sbg-control) !important;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--sbg-spring-time) var(--sbg-spring), background-color 0.2s ease;
+  }
+  html :is(table.sponsorSkipNotice) :is(.voteButton) svg { display: block; width: 18px !important; height: 18px !important; }
+  html :is(.sponsorSkipNoticeButton):active, html :is(.sponsorSkipNoticeCloseButton):active, html :is(table.sponsorSkipNotice) :is(.voteButton):active {
+    transform: scale(0.92);
+    background: var(--sbg-control-press) !important;
+    transition-duration: 0.12s;
+  }
+  html :is(.sponsorSkipNoticeTimeLeft) {
+    border: 0 !important; border-radius: 999px !important;
+    background: var(--sbg-control) !important;
+    padding: 5px 11px !important;
+    color: var(--sbg-text-2) !important;
+    font: 500 13px/1 var(--sbg-font) !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Prominent buttons (Submit and similar) */
+  html :is(.submitButton, .sponsorSkipButton, .sponsorSkipDontShowButton) {
+    border: 0 !important; border-radius: 999px !important;
+    background: var(--sbg-accent) !important;
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.3), 0 4px 14px oklch(0.6 0.22 25 / 0.35) !important;
+    color: #fff !important; text-shadow: none !important;
+    font: 600 15px/1 var(--sbg-font) !important;
+    padding: 9px 18px !important;
+    transition: transform var(--sbg-spring-time) var(--sbg-spring), filter 0.2s ease;
+  }
+  html :is(.submitButton, .sponsorSkipButton, .sponsorSkipDontShowButton):active { transform: scale(0.94); filter: brightness(0.9); top: 0 !important; }
+
+  /* Submission editor fields */
+  html :is(.sponsorTimeEditInput) {
+    border: 0 !important; border-radius: 10px !important;
+    background: var(--sbg-control) !important;
+    color: var(--sbg-text) !important;
+    padding: 7px 10px !important;
+    font: 400 15px/1.2 var(--sbg-font) !important;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+  }
+  html :is(.sponsorTimeEditInput):focus { box-shadow: 0 0 0 2px var(--sbg-tint) !important; }
+  html :is(.sponsorTimeEditSelector) {
+    -webkit-appearance: none; appearance: none;
+    border: 0 !important; border-radius: 999px !important;
+    background: var(--sbg-control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5' fill='none' stroke='white' stroke-opacity='.7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 14px !important;
+    color: var(--sbg-text) !important;
+    padding: 7px 32px 7px 14px !important;
+    font: 500 15px/1.2 var(--sbg-font) !important;
+  }
+  html :is(.sponsorTimeEditButton, .sponsorNowButton) {
+    text-decoration: none !important;
+    color: var(--sbg-tint) !important;
+    font-family: var(--sbg-font) !important; font-weight: 500 !important;
+  }
+
+  /* ── Menus (category chooser etc.): iOS 26 menu ── */
+  html :is(.sbSelector) {
+    z-index: 2000 !important;
+  }
+  html :is(.sbSelectorBackground) {
+    box-sizing: border-box;
+    width: 250px !important; max-width: calc(100vw - 24px);
+    padding: 12px !important;
+    border-radius: var(--sbg-menu-radius) !important;
+    background: var(--sbg-menu-fill) !important;
+    -webkit-backdrop-filter: var(--sbg-blur);
+    backdrop-filter: var(--sbg-blur);
+    box-shadow: inset 0 0 0 1px var(--sbg-menu-rim), var(--sbg-menu-shadow) !important;
+    text-align: left !important;
+    transform-origin: top center;
+    animation: sbg-menu-open 0.45s var(--sbg-spring) backwards;
+  }
+  html :is(.sbSelectorOption) {
+    display: flex !important; align-items: center; gap: 12px;
+    height: 44px; padding: 0 16px !important; margin: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: var(--sbg-menu-text) !important;
+    font: 400 15px/1 var(--sbg-font) !important;
+    text-align: left !important;
+    -webkit-tap-highlight-color: transparent;
+    animation: sbg-item-in 0.35s var(--sbg-smooth) 0.06s backwards;
+    transition: background-color 0.15s ease;
+  }
+  html :is(.sbSelectorOption) + :is(.sbSelectorOption) { margin-top: 0 !important; }
+  html :is(.sbSelectorOption):active { background: var(--sbg-menu-press) !important; }
+  @media (hover: none) {
+    html :is(.sbSelectorOption):hover:not(:active) { background: transparent !important; }
+  }
+
+  /* ── In-player Skip button (shows with YouTube's controls) ── */
+  html :is(.skipButtonControlBarContainer.mobile) {
+    height: 34px !important; padding: 0 14px 0 10px !important;
+    border-radius: 999px !important;
+    opacity: 1 !important;
+    background: var(--sbg-fill) !important;
+    -webkit-backdrop-filter: var(--sbg-blur);
+    backdrop-filter: var(--sbg-blur);
+    box-shadow: inset 0 0 0 1px var(--sbg-rim), var(--sbg-specular), 0 4px 16px oklch(0 0 0 / 0.3) !important;
+    color: var(--sbg-text) !important;
+    font: 600 14px/1 var(--sbg-font) !important;
+    -webkit-tap-highlight-color: transparent;
+    animation: sbg-pop 0.45s var(--sbg-spring) backwards;
+    transition: transform var(--sbg-spring-time) var(--sbg-spring);
+  }
+  html :is(.skipButtonControlBarContainer.mobile).textDisabled { width: 34px; padding: 0 !important; justify-content: center; }
+  html :is(.skipButtonControlBarContainer.mobile):active { transform: scale(0.92); transition-duration: 0.12s; }
+  html :is(.skipButtonControlBarContainer.mobile) :is(#sbSkipIconControlBarImage) { width: 18px !important; height: 18px !important; }
+
+  /* ── Category pill under the title ── */
+  html :is(.sponsorBlockCategoryPill) {
+    border-radius: 999px !important;
+    padding: 3px 11px !important;
+    font-family: var(--sbg-font) !important; font-weight: 600 !important;
+    background-image: linear-gradient(180deg, oklch(1 0 0 / 0.24), oklch(1 0 0 / 0) 65%) !important;
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.35), inset 0 0 0 1px oklch(1 0 0 / 0.16), 0 2px 10px oklch(0 0 0 / 0.12) !important;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--sbg-spring-time) var(--sbg-spring);
+  }
+  html :is(.sponsorBlockCategoryPill):active { transform: scale(0.95); transition-duration: 0.12s; }
+
+  /* ── Tooltips / popovers ── */
+  html :is(.sponsorBlockTooltip) {
+    border-radius: 18px !important;
+    padding: 12px 14px !important;
+    background: var(--sbg-menu-fill) !important;
+    -webkit-backdrop-filter: var(--sbg-blur);
+    backdrop-filter: var(--sbg-blur);
+    box-shadow: inset 0 0 0 1px var(--sbg-menu-rim), var(--sbg-menu-shadow) !important;
+    color: var(--sbg-menu-text) !important;
+    font: 400 13px/1.4 var(--sbg-font) !important;
+    animation: sbg-pop 0.45s var(--sbg-spring) backwards;
+  }
+  html :is(.sponsorBlockTooltip) a { color: var(--sbg-tint) !important; }
+  html :is(.sponsorBlockTooltip)::after { display: none !important; }
+
+  /* ── Segment bar ── */
+  html :is(#previewbar .previewbar) { border-radius: 999px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html :is(.sponsorSkipNoticeFadeIn), html :is(.sbSelectorBackground), html :is(.sbSelectorOption),
+    html :is(.skipButtonControlBarContainer.mobile), html :is(.sponsorBlockTooltip) { animation-name: none !important; }
+  }
+  
+
+/* HIDE SHORTS
+ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model, grid-shelf-view-model:has(ytm-shorts-lockup-view-model),
+ytm-pivot-bar-item-renderer:has(.pivot-shorts), ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts],
+ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]) { display: none !important; }
+*/
+
+/* Status toast from YouTube-Clean.user.js (shown once per tab, confirms styles are loading) */
+.ytc-toast {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); z-index: 2147483647;
+  padding: 10px 18px; border-radius: 22px; pointer-events: none;
+  background: var(--sbg-fill, rgba(30,30,30,.6));
+  -webkit-backdrop-filter: var(--sbg-blur); backdrop-filter: var(--sbg-blur);
+  box-shadow: inset 0 0 0 1px var(--sbg-rim), var(--sbg-specular), var(--sbg-shadow);
+  color: #fff; font: 600 14px/1.2 var(--sbg-font);
+  transform: translateX(-50%); opacity: 0;
+  animation: ytc-toast 2.6s var(--sbg-smooth) both;
+}
+@keyframes ytc-toast {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.9); }
+  15%, 80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 0) scale(0.96); }
+}
+
+}
