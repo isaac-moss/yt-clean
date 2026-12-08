@@ -13,3 +13,11 @@ What it does:
 - Removes ad data before YouTube's player sees it, and skips any ad that still plays
 
 Settings are at the top of the file. Native-controls mode is off by default because Tube Cleaner already does it.
+
+## X (Twitter)
+
+Import this URL into wBlock too:
+
+    https://raw.githubusercontent.com/isaac-moss/yt-clean/main/X-Clean.user.js
+
+It strips promoted posts, promoted accounts and promoted trends out of X's data before the page draws them (no gaps), and hides anything left that carries X's ad marker or an "Ad" label.
