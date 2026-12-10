@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      1.0
+// @version      1.1
 // @description  Removes promoted posts, promoted accounts and promoted trends on X (x.com) before they are drawn, with a page-level fallback.
 // @match        https://x.com/*
 // @match        https://mobile.x.com/*
@@ -91,8 +91,46 @@
   }
 
   function isApi(url) {
-    return typeof url === 'string' && /\/(i\/api|graphql|1\.1|2)\//.test(url);
+    return typeof url === 'string' && /\/(i\/api|graphql|1\.1|2)\//.test(url) && !/live_pipeline|\/stream/.test(url);
   }
+
+  // fetch itself: X can read a response as a stream rather than through json()/text(),
+  // which skipped the hooks below. API responses are now read whole, cleaned, and handed
+  // back as a fresh Response, so every way of reading them sees the cleaned data.
+  try {
+    const origFetch = window.fetch;
+    window.fetch = async function (input, init) {
+      const res = await origFetch.apply(this, arguments);
+      try {
+        const url = res.url || (typeof input === 'string' ? input : input && input.url) || '';
+        const type = res.headers.get('content-type') || '';
+        if (!isApi(url) || !/json/i.test(type) || res.status === 204) return res;
+        const text = await res.clone().text();
+        const out = cleanText(text);
+        if (out === text) return res;
+        const fresh = new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
+        Object.defineProperty(fresh, 'url', { value: res.url });
+        Object.defineProperty(fresh, 'redirected', { value: res.redirected });
+        Object.defineProperty(fresh, 'type', { value: res.type });
+        fresh.__xcClean = true;
+        return fresh;
+      } catch (_) {
+        return res;
+      }
+    };
+  } catch (_) { /* ignore */ }
+
+  // JSON.parse: anything parsed from text that still carries ad data is cleaned too.
+  try {
+    const origParse = JSON.parse;
+    JSON.parse = function (text, reviver) {
+      const v = origParse.call(this, text, reviver);
+      if (typeof text === 'string' && text.length > 200 && v && typeof v === 'object' && HINTS.some((h) => text.includes(h))) {
+        try { clean(v, 0); } catch (_) { /* ignore */ }
+      }
+      return v;
+    };
+  } catch (_) { /* ignore */ }
 
   // fetch
   try {
@@ -178,25 +216,33 @@
 
   // Text-label fallback for engines without :has() and for cells the marker misses:
   // a post whose header shows just "Ad" / "Promoted".
+  // "Ad", "Promoted", and the newer "Ad from youtube.com" line under a promoted card.
+  const AD_TEXT = /^(Ad|Promoted|Sponsored|Anuncio|Patrocinado|Publicité|Anzeige|広告|プロモーション|광고|Реклама)(\s+(from|de|von|de la|da)(\s+\S+)?)?$/i;
   function sweep() {
-    document.querySelectorAll('article[data-testid="tweet"]:not([data-xclean-seen])').forEach((a) => {
-      a.setAttribute('data-xclean-seen', '');
+    document.querySelectorAll('article[data-testid="tweet"]').forEach((a) => {
+      const sig = a.textContent.length;
+      if (a.__xcSig === sig) return;
+      a.__xcSig = sig;
       let ad = !!a.querySelector('[data-testid="placementTracking"]');
       if (!ad) {
-        for (const sp of a.querySelectorAll('div[dir] > span, span')) {
+        for (const sp of a.querySelectorAll('span, div[dir], a')) {
           const t = sp.textContent.trim();
-          if (t.length <= 12 && /^(Ad|Promoted|Sponsored|Anuncio|Patrocinado|Publicité|Anzeige|広告|プロモーション|광고|Реклама)$/i.test(t) && !sp.closest('[data-testid="tweetText"]')) { ad = true; break; }
+          if (t.length <= 60 && AD_TEXT.test(t) && !sp.closest('[data-testid="tweetText"]')) { ad = true; break; }
         }
       }
-      if (ad) {
-        const cell = a.closest('div[data-testid="cellInnerDiv"]') || a;
-        cell.setAttribute('data-xclean-ad', '');
-      }
+      const cell = a.closest('div[data-testid="cellInnerDiv"]') || a;
+      if (ad) cell.setAttribute('data-xclean-ad', '');
+      else if (cell.hasAttribute('data-xclean-ad')) cell.removeAttribute('data-xclean-ad');
     });
   }
   const start = () => {
     sweep();
-    new MutationObserver(() => sweep()).observe(document.body || document.documentElement, { childList: true, subtree: true });
+    let queued = false;
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; sweep(); });
+    }).observe(document.body || document.documentElement, { childList: true, subtree: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
