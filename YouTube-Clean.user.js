@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      4.28
+// @version      4.29
 // @description  Liquid Glass + iOS menu look for wBlock Tube Cleaner and SponsorBlock, Shorts in the normal player, extra ad removal
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -38,7 +38,7 @@
     // Shows a short confirmation once after each update of this script.
     statusToast: true,
   };
-  const VERSION = '4.28';
+  const VERSION = '4.29';
   // iPhone/iPad (iPadOS can present as a Mac with touch) vs Safari on the Mac. Everything made
   // for the Mac is scoped to .ytc-mac, so the iOS look and behaviour stay as they are.
   const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -898,7 +898,9 @@
     return true;
   }
   document.addEventListener('click', (e) => {
-    if (passThrough || !CONFIG.nativeMenus) return;
+    // iOS only: on the Mac a transparent <select> over the button takes the click instead
+    // (this route focuses a select, which opens nothing on the Mac and left its shield up).
+    if (passThrough || !CONFIG.nativeMenus || !IS_IOS) return;
     const btn = e.target && e.target.closest && e.target.closest('.wblock-tc-quality-button');
     if (!btn || !e.isTrusted) return;
     e.preventDefault();
