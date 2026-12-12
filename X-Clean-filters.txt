@@ -1,0 +1,11 @@
+! Title: X Clean filters
+! Description: Hides promoted posts, promoted accounts and promoted trends on X. Works on its own, without the X Clean userscript.
+! Homepage: https://github.com/isaac-moss/yt-clean
+! Expires: 2 days
+!
+! Promoted posts are the only posts X draws without a timestamp.
+x.com,twitter.com##div[data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]):not(:has(article[data-testid="tweet"] time))
+! X's ad tracking marker on posts, accounts and trends
+x.com,twitter.com##div[data-testid="cellInnerDiv"]:has(article [data-testid="placementTracking"])
+x.com,twitter.com##div[data-testid="UserCell"]:has([data-testid="placementTracking"])
+x.com,twitter.com##div[data-testid="trend"]:has([data-testid="placementTracking"])

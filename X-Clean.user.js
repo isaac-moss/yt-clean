@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      1.1
+// @version      1.2
 // @description  Removes promoted posts, promoted accounts and promoted trends on X (x.com) before they are drawn, with a page-level fallback.
 // @match        https://x.com/*
 // @match        https://mobile.x.com/*
@@ -192,7 +192,11 @@
   // ─── 2. Page fallback ──────────────────────────────────────────────────
   // Anything that still gets drawn with X's ad tracking marker is collapsed with its
   // whole timeline cell (no gap): posts, "Who to follow" ads and promoted trends.
+  // Promoted posts are the only posts X draws without a timestamp (organic posts always have
+  // a <time>, including the open post in a thread and quoted posts). That holds whatever the
+  // label says ("Ad", "Promoted", "Ad from site.com", or none at all), so it is the main rule.
   const CSS = `
+    div[data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]):not(:has(article[data-testid="tweet"] time)),
     div[data-testid="cellInnerDiv"]:has([data-testid="placementTracking"] article),
     div[data-testid="cellInnerDiv"]:has(article [data-testid="placementTracking"]),
     div[data-testid="UserCell"]:has([data-testid="placementTracking"]),
@@ -223,7 +227,7 @@
       const sig = a.textContent.length;
       if (a.__xcSig === sig) return;
       a.__xcSig = sig;
-      let ad = !!a.querySelector('[data-testid="placementTracking"]');
+      let ad = !a.querySelector('time') || !!a.querySelector('[data-testid="placementTracking"]');
       if (!ad) {
         for (const sp of a.querySelectorAll('span, div[dir], a')) {
           const t = sp.textContent.trim();
