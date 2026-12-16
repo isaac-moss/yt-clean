@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meituan Mini App (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      1.0
+// @version      1.1
 // @description  Opens dpurl.cn share links in the Meituan mini program in WeChat instead of the Meituan app.
 // @match        https://*.dianping.com/cube/evoke/*
 // @match        http://*.dianping.com/cube/evoke/*
@@ -40,12 +40,18 @@
     catch (e) { return false; }
   };
 
-  // imeituan://www.meituan.com/web?url=… → the https page; native-only routes → null
+  // imeituan:// app link → a web page the mini program can show (null if there is none)
+  //   …/web?url=<page>                                  → <page>
+  //   …/mrn?mrn_biz=meishi…&poiId=<id> (restaurant)     → meishi.meituan.com/i/poi/<id>
   function toWebUrl(target) {
     if (isDeepLink(target)) {
       try {
-        const inner = new URL(target.replace(/^i?meituan:/i, 'https:')).searchParams.get('url');
+        const q = new URL(target.replace(/^i?meituan:/i, 'https:')).searchParams;
+        const inner = q.get('url');
         if (inner && isTrusted(inner)) return inner;
+        const poi = q.get('poiId') || q.get('poiid') || q.get('id');
+        const food = q.get('mrn_biz') === 'meishi' || /food-poi/.test(q.get('mrn_entry') || '');
+        if (poi && /^\d+$/.test(poi) && food) return 'https://meishi.meituan.com/i/poi/' + poi;
       } catch (e) {}
       return null;
     }
@@ -63,6 +69,11 @@
 
   // ─── Catch the page's attempt to open the Meituan app ──────────────────
   let handled = false;
+
+  // Usually the app link is right in this page's address: …/meituan.html?url=imeituan%3A%2F%2F…
+  const fromAddress = new URLSearchParams(location.search).get('url');
+  if (isDeepLink(fromAddress)) { handled = true; go(fromAddress); }
+
   function grab(u) {
     if (handled || !isDeepLink(u)) return false;
     handled = true;
