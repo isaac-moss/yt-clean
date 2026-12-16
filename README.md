@@ -25,3 +25,11 @@ It strips promoted posts, promoted accounts and promoted trends out of X's data 
 Backup that works even if the userscript isn't running — add this as a custom filter list in wBlock:
 
     https://raw.githubusercontent.com/isaac-moss/yt-clean/main/X-Clean-filters.txt
+
+## Meituan mini app (WeChat)
+
+Import this URL into wBlock:
+
+    https://raw.githubusercontent.com/isaac-moss/yt-clean/main/Meituan-MiniApp.user.js
+
+Opening a `dpurl.cn` share link lands on Dianping's "open in app" page. The script catches that page's attempt to open the Meituan app and shows a sheet to open the same page in the Meituan mini program in WeChat instead (or the app, or copy the link). Set `autoOpen: true` at the top of the file to skip the sheet.
