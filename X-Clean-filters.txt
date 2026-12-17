@@ -3,7 +3,14 @@
 ! Homepage: https://github.com/isaac-moss/yt-clean
 ! Expires: 2 days
 !
-! Promoted posts are the only posts X draws without a timestamp.
+! X's 2026 web app (no data-testid). Posts are li[data-index] > div[role="article"][data-href=".../status/..."].
+! Promoted posts link out with X's ad click id (twclid=) ...
+x.com,twitter.com##li[data-index]:has(> div[role="article"][aria-labelledby][data-href*="/status/"] a[href*="twclid="])
+x.com,twitter.com##div[role="article"][aria-labelledby][data-href*="/status/"]:has(a[href*="twclid="])
+! ... and are the only posts drawn without their age (no "-time" element).
+x.com,twitter.com##li[data-index]:has(> div[role="article"][aria-labelledby][data-href*="/status/"] [id$="-author"]):not(:has(> div[role="article"][aria-labelledby][data-href*="/status/"] [id$="-time"]))
+!
+! Older layout: promoted posts are the only posts drawn without a <time>.
 x.com,twitter.com##div[data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]):not(:has(article[data-testid="tweet"] time))
 ! X's ad tracking marker on posts, accounts and trends
 x.com,twitter.com##div[data-testid="cellInnerDiv"]:has(article [data-testid="placementTracking"])

@@ -20,7 +20,7 @@ Import this URL into wBlock too:
 
     https://raw.githubusercontent.com/isaac-moss/yt-clean/main/X-Clean.user.js
 
-It strips promoted posts, promoted accounts and promoted trends out of X's data before the page draws them (no gaps), and hides any post drawn without a timestamp (only ads lack one) or with X's ad marker or an "Ad" label.
+It strips promoted posts, promoted accounts and promoted trends out of X's data before the page draws them (no gaps), and hides any post that still shows up as an ad: no timestamp (only ads lack one), an ad link (`twclid=`), X's ad marker or an "Ad" label. It works with X's strict Content-Security-Policy: wBlock runs it in its content world and it puts its data filter into the page itself.
 
 Backup that works even if the userscript isn't running — add this as a custom filter list in wBlock:
 

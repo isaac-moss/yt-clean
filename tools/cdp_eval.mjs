@@ -1,6 +1,7 @@
 // Evaluate JS in the iPhone's visible YouTube tab through ios_webkit_debug_proxy.
 //   ios_webkit_debug_proxy -c <UDID>:9222      (phone on USB, Web Inspector on)
 //   node tools/cdp_eval.mjs '<expression>'     (or pipe the expression on stdin)
+//   CDP_TAB='x\.com' node tools/cdp_eval.mjs …  (another site's visible tab)
 // Promises are awaited; the value comes back as JSON. The proxy speaks WebKit's protocol,
 // so commands are wrapped in Target.sendMessageToTarget (targetId from Target.targetCreated).
 import { readFileSync } from 'node:fs';
@@ -53,14 +54,19 @@ export async function connect(wsUrl) {
   return { ws, send, evaluate, on: f => listeners.push(f), close: () => ws.close() };
 }
 
-export async function youtubeTab() {
-  const ts = (await (await fetch(`http://localhost:${port}/json`)).json()).filter(t => /youtube\.com\/watch/.test(t.url));
+// CDP_TAB=<regex> picks another site's tab, e.g. CDP_TAB='x\.com' for X Clean.
+export async function youtubeTab(re = new RegExp(process.env.CDP_TAB || 'youtube\\.com/watch')) {
+  const ts = (await (await fetch(`http://localhost:${port}/json`)).json()).filter(t => re.test(t.url));
   for (const t of ts) {
-    const c = await connect(t.webSocketDebuggerUrl);
-    if (await c.evaluate('document.visibilityState') === 'visible') return c;
-    c.close();
+    // background tabs are suspended and never answer: give each a few seconds
+    let c;
+    const vis = await Promise.race([
+      connect(t.webSocketDebuggerUrl).then(x => (c = x).evaluate('document.visibilityState', 3000)).catch(() => null),
+      new Promise(r => setTimeout(() => r(null), 4000))]);
+    if (vis === 'visible') return c;
+    try { c?.close(); } catch (_) {}
   }
-  throw new Error('no visible YouTube watch tab (' + ts.length + ' found)');
+  throw new Error('no visible tab matching ' + re + ' (' + ts.length + ' found)');
 }
 
 // Load the local YouTube-Clean.user.js into the tab instead of wBlock's copy: WebKit's
