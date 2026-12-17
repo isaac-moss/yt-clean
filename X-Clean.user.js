@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      1.3
-// @description  Removes promoted posts, promoted accounts and promoted trends on X (x.com) before they are drawn, with a page-level fallback.
+// @version      1.4
+// @description  Removes promoted posts, promoted accounts and promoted trends on X (x.com) before they are drawn, with a page-level fallback. Links skip the t.co redirect.
 // @match        https://x.com/*
 // @match        https://mobile.x.com/*
 // @match        https://twitter.com/*
@@ -88,6 +88,61 @@
       return changed;
     }
 
+    // ─── t.co bypass ───
+    // X wraps every outbound link in a t.co redirect, which can fail or hang (and tracks).
+    // Every post's JSON carries the pair {url: "https://t.co/…", expanded_url: "https://…"},
+    // so those pairs are collected here and links go straight to the real address.
+    const TCO = new Map();
+    const TCO_RE = /^https?:\/\/t\.co\/[A-Za-z0-9]+$/;
+    function harvest(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 60) return;
+      if (Array.isArray(node)) { for (const v of node) harvest(v, depth + 1); return; }
+      const u = node.url, x = node.expanded_url || node.expandedUrl;
+      if (typeof u === 'string' && typeof x === 'string' && TCO_RE.test(u) && /^https?:\/\//.test(x)) {
+        TCO.set(u.replace(/^http:/, 'https:'), x);
+      }
+      for (const k in node) {
+        const v = node[k];
+        if (v && typeof v === 'object') harvest(v, depth + 1);
+      }
+    }
+    const realHref = (href) => {
+      if (typeof href !== 'string' || !/^https?:\/\/t\.co\//.test(href)) return null;
+      return TCO.get(href.split(/[?#]/)[0].replace(/^http:/, 'https:')) || null;
+    };
+    function fixLink(a) {
+      const real = realHref(a.href);
+      if (real) a.href = real;
+      return real;
+    }
+    // Before X's own click handler (and the browser) reads the link.
+    for (const ev of ['click', 'auxclick', 'mousedown', 'touchstart', 'contextmenu']) {
+      document.addEventListener(ev, (e) => {
+        const a = e.target && e.target.closest && e.target.closest('a[href*="t.co/"]');
+        if (a) fixLink(a);
+      }, true);
+    }
+    // Links X opens itself (window.open) rather than through an <a>.
+    try {
+      const origOpen = window.open;
+      window.open = function (url) {
+        const real = realHref(String(url || ''));
+        if (real) { const args = Array.from(arguments); args[0] = real; return origOpen.apply(this, args); }
+        return origOpen.apply(this, arguments);
+      };
+    } catch (_) { /* ignore */ }
+    // Rewrite drawn links too, so long-press / copy / hover show the real address.
+    const sweepLinks = () => { document.querySelectorAll('a[href*="//t.co/"]').forEach(fixLink); };
+    let linkQueued = false;
+    const linkObs = new MutationObserver(() => {
+      if (linkQueued) return;
+      linkQueued = true;
+      requestAnimationFrame(() => { linkQueued = false; sweepLinks(); });
+    });
+    const startLinks = () => linkObs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    if (document.documentElement) startLinks();
+    else document.addEventListener('DOMContentLoaded', startLinks, { once: true });
+
     function cleanText(text) {
       if (typeof text !== 'string' || text.length < 20) return text;
       const c = text.charCodeAt(0);
@@ -117,6 +172,7 @@
           const type = res.headers.get('content-type') || '';
           if (!isApi(url) || !/json/i.test(type) || res.status === 204) return res;
           const text = await res.clone().text();
+          if (text.includes('"expanded_url"')) { try { harvest(JSON.parse(text), 0); } catch (_) { /* ignore */ } }
           const out = cleanText(text);
           if (out === text) return res;
           const fresh = new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
@@ -136,6 +192,9 @@
       const origParse = JSON.parse;
       JSON.parse = function (text, reviver) {
         const v = origParse.call(this, text, reviver);
+        if (typeof text === 'string' && v && typeof v === 'object' && text.includes('t.co/') && /"expanded_?[uU]rl"/.test(text)) {
+          try { harvest(v, 0); } catch (_) { /* ignore */ }
+        }
         if (typeof text === 'string' && text.length > 200 && v && typeof v === 'object' && HINTS.some((h) => text.includes(h))) {
           try { clean(v, 0); } catch (_) { /* ignore */ }
         }
