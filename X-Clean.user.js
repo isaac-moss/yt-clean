@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X Clean (iOS)
 // @namespace    io.github.isaac-moss.yt-clean
-// @version      1.4
-// @description  Removes promoted posts, promoted accounts and promoted trends on X (x.com) before they are drawn, with a page-level fallback. Links skip the t.co redirect.
+// @version      1.5
+// @description  Removes promoted posts, promoted accounts and promoted trends on X (x.com) before they are drawn, with a page-level fallback. Links skip the t.co and youtu.be redirects.
 // @match        https://x.com/*
 // @match        https://mobile.x.com/*
 // @match        https://twitter.com/*
@@ -106,9 +106,24 @@
         if (v && typeof v === 'object') harvest(v, depth + 1);
       }
     }
+    // youtu.be is a second redirect that often never loads on iOS, so it is skipped too:
+    // youtu.be/ID?t=42&si=… → www.youtube.com/watch?v=ID&t=42 (si/feature are tracking).
+    const YT_SHORT = /^https?:\/\/(?:www\.)?youtu\.be\/([A-Za-z0-9_-]{6,})\/?(\?[^#]*)?(#.*)?$/;
+    const unYoutuBe = (href) => {
+      const m = typeof href === 'string' && href.match(YT_SHORT);
+      if (!m) return null;
+      const q = new URLSearchParams(m[2] || '');
+      q.delete('si'); q.delete('feature'); q.delete('v');
+      const rest = q.toString();
+      return 'https://www.youtube.com/watch?v=' + m[1] + (rest ? '&' + rest : '') + (m[3] || '');
+    };
     const realHref = (href) => {
-      if (typeof href !== 'string' || !/^https?:\/\/t\.co\//.test(href)) return null;
-      return TCO.get(href.split(/[?#]/)[0].replace(/^http:/, 'https:')) || null;
+      if (typeof href !== 'string') return null;
+      if (/^https?:\/\/t\.co\//.test(href)) {
+        const x = TCO.get(href.split(/[?#]/)[0].replace(/^http:/, 'https:'));
+        return x ? (unYoutuBe(x) || x) : null;
+      }
+      return unYoutuBe(href);
     };
     function fixLink(a) {
       const real = realHref(a.href);
@@ -118,7 +133,7 @@
     // Before X's own click handler (and the browser) reads the link.
     for (const ev of ['click', 'auxclick', 'mousedown', 'touchstart', 'contextmenu']) {
       document.addEventListener(ev, (e) => {
-        const a = e.target && e.target.closest && e.target.closest('a[href*="t.co/"]');
+        const a = e.target && e.target.closest && e.target.closest('a[href*="t.co/"], a[href*="youtu.be/"]');
         if (a) fixLink(a);
       }, true);
     }
@@ -132,7 +147,7 @@
       };
     } catch (_) { /* ignore */ }
     // Rewrite drawn links too, so long-press / copy / hover show the real address.
-    const sweepLinks = () => { document.querySelectorAll('a[href*="//t.co/"]').forEach(fixLink); };
+    const sweepLinks = () => { document.querySelectorAll('a[href*="//t.co/"], a[href*="youtu.be/"]').forEach(fixLink); };
     let linkQueued = false;
     const linkObs = new MutationObserver(() => {
       if (linkQueued) return;

@@ -22,9 +22,19 @@ Import this URL into wBlock too:
 
 It strips promoted posts, promoted accounts and promoted trends out of X's data before the page draws them (no gaps), and hides any post that still shows up as an ad: no timestamp (only ads lack one), an ad link (`twclid=`), X's ad marker or an "Ad" label. It works with X's strict Content-Security-Policy: wBlock runs it in its content world and it puts its data filter into the page itself.
 
+Outbound links skip X's t.co redirect, and youtu.be links go straight to youtube.com/watch.
+
 Backup that works even if the userscript isn't running — add this as a custom filter list in wBlock:
 
     https://raw.githubusercontent.com/isaac-moss/yt-clean/main/X-Clean-filters.txt
+
+## Skip short links (every site)
+
+Import this URL into wBlock:
+
+    https://raw.githubusercontent.com/isaac-moss/yt-clean/main/Skip-Short-Links.user.js
+
+On any site, `youtu.be` links are rewritten to `www.youtube.com/watch?v=…` (keeping the start time, dropping the `si=` tracking), so they skip the youtu.be redirect that often never loads on iOS.
 
 ## Meituan mini app (WeChat)
 
