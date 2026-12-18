@@ -46,9 +46,17 @@ let o = AVCaptureVideoDataOutput()
 o.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
 o.alwaysDiscardsLateVideoFrames = false
 let rec = Rec(url: url, secs: secs)
+var sigSources: [DispatchSourceSignal] = []
 o.setSampleBufferDelegate(rec, queue: DispatchQueue(label: "rec"))
 s.addOutput(o)
 s.startRunning()
+// SIGINT/SIGTERM end the file cleanly (a watcher stops the recording early)
+for sig in [SIGINT, SIGTERM] {
+  signal(sig, SIG_IGN)
+  let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+  src.setEventHandler { if rec.w == nil { exit(1) }; rec.finish() }
+  src.resume(); sigSources.append(src)
+}
 // iOS only sends frames when the screen changes; stop on wall clock too
 DispatchQueue.main.asyncAfter(deadline: .now() + secs + 3) { if rec.w == nil { print("no frames"); exit(1) }; rec.finish() }
 RunLoop.main.run()
