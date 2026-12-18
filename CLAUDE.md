@@ -53,3 +53,10 @@ Phone on USB, Web Inspector on, a YouTube watch page open.
 - `tools/record_iphone out.mov SECONDS iPhone` (build: `swiftc -O tools/record_iphone.swift -o tools/record_iphone`): live 60 fps 3× screen capture (CoreMediaIO screen-capture device, as QuickTime). `tools/capture.sh out.mov [--dev]` records while opening and closing the panel.
 - Analysis: `tools/find_events.py` (when menus open/close), `tools/open_shape.py` (per-frame box + corner roundness), `tools/corner_trace.py --profile` (resting corner profile). Use ffmpeg `-fps_mode passthrough` so frame numbers match.
 - Native "Video Quality" menu measured 2026-12-05 (iOS 27.0.1): resting corner ≈ 31 pt circular; open is a true ellipse for ~100 ms then rounds off by ~320 ms (`OPEN_ELLIPSE`); it grows from near its own centre (not the button), full width ~100–130 ms, bottom overshoot ~8 %. Its shadow is much smaller than ours.
+
+## 2026-12-18 (4.36–4.37)
+- iOS menus now open *below* the buttons (panel centred on the pair, quality menu centred under its own button), 4 pt below like Safari's. Panel labels follow the Mac cleanup in iOS title case; no title row (user asked for the Mac changes on iOS).
+- Open/close re-traced from Safari's quality menu opened below its button: `OPEN_W/T/B/M/S/O/Z`, `CLOSE_SX/SY/O`. The shadow is drawn by `.ytc-open-shadow` while the clip-path animation runs (a clip-path cuts off box-shadow).
+- `tools/native_session.mjs out.mov`: waits for the user's first tap on the quality button, then records until the taps are done or the tab leaves the screen. Frame grids: crop y 300–1740 px, native row on top.
+- Mac: Safari's player menus open in one frame and fade out over ~230 ms (`MAC_FADE`); the Mac popups copy that.
+- The inspector proxy can drop while record_iphone runs; restart it (it reports "Unable to attach … inspector" when the phone is locked).
