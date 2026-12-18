@@ -8,8 +8,8 @@ const mode = process.argv[2] === 'close' ? 'close' : 'open';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
 
 const src = readFileSync(new URL('../YouTube-Clean.user.js', import.meta.url), 'utf8');
-const OPEN_TRACE = eval(src.match(/const OPEN_TRACE = (\[[\s\S]*?\]);/)[1]);
-const CLOSE_S = eval(src.match(/const CLOSE_S = (\[.*?\]);/)[1]);
+const OPEN_TRACE = (() => { try { return eval(src.match(/const OPEN_TRACE = (\[[\s\S]*?\]);/)[1]); } catch (_) { return [[0, 1, 0, 1]]; } })(); // (4.37: replaced by OPEN_W/T/B)
+const CLOSE_S = eval(src.match(/const CLOSE_SX = (\[.*?\]);/)[1]);
 const CLOSE_O = eval(src.match(/const CLOSE_O = (\[.*?\]);/)[1]);
 
 // Runs in the page: tap (click) the sliders button or dismiss the panel, sample each rAF.
